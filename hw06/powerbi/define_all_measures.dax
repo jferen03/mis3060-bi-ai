@@ -1,0 +1,84 @@
+// HW6 - all measures in one block.
+// DAX query view -> paste -> Run (checks they all evaluate)
+// -> click "Update model: Add new measures" (above the DEFINE line) -> they are created in _Measures.
+DEFINE
+    MEASURE '_Measures'[Total Fees] = SUM ( fact_fees[amount] )
+    MEASURE '_Measures'[Net Flows] =
+        CALCULATE ( SUM ( fact_transactions[amount] ), fact_transactions[txn_type] = "Deposit" )
+            - CALCULATE ( SUM ( fact_transactions[amount] ), fact_transactions[txn_type] = "Withdrawal" )
+
+    MEASURE '_Measures'[AUM (naive SUM)] = SUM ( fact_portfolio_snapshot[aum] )
+
+    MEASURE '_Measures'[Ending AUM] =
+        CALCULATE (
+            SUM ( fact_portfolio_snapshot[aum] ),
+            LASTNONBLANK ( dim_date[date], CALCULATE ( SUM ( fact_portfolio_snapshot[aum] ) ) )
+        )
+    MEASURE '_Measures'[Ending Clients] =
+        CALCULATE (
+            DISTINCTCOUNT ( fact_portfolio_snapshot[client_id] ),
+            LASTNONBLANK ( dim_date[date], CALCULATE ( SUM ( fact_portfolio_snapshot[aum] ) ) )
+        )
+    MEASURE '_Measures'[Avg AUM per Client] = DIVIDE ( [Ending AUM], [Ending Clients] )
+
+    MEASURE '_Measures'[Ending AUM LY] = CALCULATE ( [Ending AUM], SAMEPERIODLASTYEAR ( dim_date[date] ) )
+    MEASURE '_Measures'[AUM YoY %] = DIVIDE ( [Ending AUM] - [Ending AUM LY], [Ending AUM LY] )
+
+    MEASURE '_Measures'[Ending AUM PM] = CALCULATE ( [Ending AUM], DATEADD ( dim_date[date], -1, MONTH ) )
+    MEASURE '_Measures'[AUM MoM %] = DIVIDE ( [Ending AUM] - [Ending AUM PM], [Ending AUM PM] )
+
+    MEASURE '_Measures'[Avg Monthly AUM] =
+        DIVIDE ( SUM ( fact_portfolio_snapshot[aum] ), DISTINCTCOUNT ( fact_portfolio_snapshot[snapshot_date] ) )
+
+    MEASURE '_Measures'[Fee Yield (bps)] =
+        DIVIDE ( [Total Fees] * 12 * 10000, SUM ( fact_portfolio_snapshot[aum] ) )
+
+    MEASURE '_Measures'[Organic Growth Rate] = DIVIDE ( [Net Flows], [Ending AUM LY] )
+
+    MEASURE '_Measures'[AUM-Weighted Alpha] =
+        VAR LastDt =
+            LASTNONBLANK ( dim_date[date], CALCULATE ( SUM ( fact_portfolio_snapshot[aum] ) ) )
+        RETURN
+            CALCULATE (
+                DIVIDE (
+                    SUMX ( fact_portfolio_snapshot,
+                        fact_portfolio_snapshot[aum] * fact_portfolio_snapshot[active_alpha_ytd] ),
+                    SUMX ( FILTER ( fact_portfolio_snapshot,
+                            NOT ISBLANK ( fact_portfolio_snapshot[active_alpha_ytd] ) ),
+                        fact_portfolio_snapshot[aum] )
+                ),
+                LastDt,
+                fact_portfolio_snapshot[is_return_suspect] <> 1
+            )
+
+    MEASURE '_Measures'[Alpha Signal] =
+        VAR a = [AUM-Weighted Alpha]
+        RETURN
+            SWITCH (
+                TRUE (),
+                ISBLANK ( a ), BLANK (),
+                a >= 0.02, "Outperforming",
+                a <= -0.02, "Lagging",
+                "In line"
+            )
+
+    MEASURE '_Measures'[Top 10 Client Share] =
+        VAR LastDt =
+            LASTNONBLANK ( dim_date[date], CALCULATE ( SUM ( fact_portfolio_snapshot[aum] ) ) )
+        VAR Top10 =
+            TOPN ( 10, VALUES ( dim_client[client_id] ),
+                CALCULATE ( SUM ( fact_portfolio_snapshot[aum] ), LastDt ) )
+        RETURN
+            DIVIDE ( CALCULATE ( SUM ( fact_portfolio_snapshot[aum] ), LastDt, Top10 ), [Ending AUM] )
+
+// Quick check - expected (pandas): Ending AUM 12,729,572,078.86 | Ending Clients 2,325 |
+// AUM-Weighted Alpha 0.014480 | Top 10 Client Share 0.061589 | Fee Yield 43.34
+EVALUATE
+ROW (
+    "Ending AUM", [Ending AUM],
+    "Ending Clients", [Ending Clients],
+    "AUM-Weighted Alpha", [AUM-Weighted Alpha],
+    "Top 10 Client Share", [Top 10 Client Share],
+    "Fee Yield (bps)", [Fee Yield (bps)],
+    "Alpha Signal", [Alpha Signal]
+)
