@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+# the repo-level .gitignore ignores *.csv; the app needs its data on Streamlit Cloud
+!data/wildcat/*.csv
