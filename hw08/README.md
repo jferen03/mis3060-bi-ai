@@ -1,6 +1,8 @@
 # HW8 — Wildcat Capital Insights: Multi-Page Streamlit App
 MIS3060 Business Intelligence with AI · Villanova University · Jack Ference
 
+**Live app:** https://wildcat-insights-jference.streamlit.app/
+
 > "Give us one app where we can see how the firm, each advisor and each client is doing — and trust the numbers."
 
 This app rebuilds my Assignment 7 Power BI report ("Where did 2024 growth come from?") as a multi-page Streamlit app on the Wildcat Capital Clean data. It adds advisor and client drill-downs. All KPI logic lives in a tested Python module, `wildcat/metrics.py`, and every number matches my verified Assignment 6 values.
